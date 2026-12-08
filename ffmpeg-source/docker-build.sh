@@ -655,53 +655,7 @@ prepare_extra_amd64() {
     popd
     popd
 
-    # VPL-GPU-RT (RT only)
-    # Provides VPL runtime (libmfx-gen.so.1.2) for 11th Gen Tiger Lake and newer
-    pushd ${SOURCE_DIR}
-    git clone -b intel-onevpl-26.3.5 --depth=1 https://github.com/intel/vpl-gpu-rt.git
-    pushd vpl-gpu-rt
-    # Fix missing entries in PicStruct validation
-    wget -q -O - https://github.com/intel/vpl-gpu-rt/commit/c7eb030.patch | git apply
-    mkdir build && pushd build
-    cmake -DCMAKE_INSTALL_PREFIX=${TARGET_DIR} \
-          -DCMAKE_INSTALL_LIBDIR=${TARGET_DIR}/lib \
-          -DCMAKE_BUILD_TYPE=Release \
-          -DBUILD_RUNTIME=ON \
-          -DBUILD_{TESTS,TOOLS}=OFF \
-          -DMFX_ENABLE_{KERNELS,ENCTOOLS,AENC}=ON \
-          ..
-    make -j$(nproc) && make install && make install DESTDIR=${SOURCE_DIR}/intel
-    echo "intel${TARGET_DIR}/lib/libmfx-gen* usr/lib/jellyfin-ffmpeg/lib" >> ${DPKG_INSTALL_LIST}
-    popd
-    popd
-    popd
 
-    # MEDIA-DRIVER
-    # Full Feature Build: ENABLE_KERNELS=ON(Default) ENABLE_NONFREE_KERNELS=ON(Default)
-    # Free Kernel Build: ENABLE_KERNELS=ON ENABLE_NONFREE_KERNELS=OFF
-    pushd ${SOURCE_DIR}
-    git clone -b intel-media-26.3.5 --depth=1 https://github.com/intel/media-driver.git
-    pushd media-driver
-    # Enable VC1 decode on DG2 (note that MTL+ is not supported)
-    wget -q -O - https://github.com/intel/media-driver/commit/e47702f.patch | git apply
-    # Fix use-after-free when DestroyContext races StatusCheck (MTL+ only)
-    wget -q -O - https://github.com/intel/media-driver/commit/576fd26.patch | git apply
-    mkdir build && pushd build
-    cmake -DCMAKE_INSTALL_PREFIX=${TARGET_DIR} \
-          -DCMAKE_C_FLAGS="${CFLAGS} -Wno-error=array-bounds" \
-          -DCMAKE_CXX_FLAGS="${CXXFLAGS} -Wno-error=array-bounds" \
-          -DENABLE_KERNELS=ON \
-          -DENABLE_NONFREE_KERNELS=ON \
-          LIBVA_DRIVERS_PATH=${TARGET_DIR}/lib/dri \
-          ..
-    make -j$(nproc) && make install && make install DESTDIR=${SOURCE_DIR}/intel
-    echo "intel${TARGET_DIR}/lib/libigfxcmrt.so* usr/lib/jellyfin-ffmpeg/lib" >> ${DPKG_INSTALL_LIST}
-    mkdir -p ${SOURCE_DIR}/intel/dri
-    cp -a ${TARGET_DIR}/lib/dri/iHD*.so ${SOURCE_DIR}/intel/dri
-    echo "intel/dri/iHD*.so usr/lib/jellyfin-ffmpeg/lib/dri" >> ${DPKG_INSTALL_LIST}
-    popd
-    popd
-    popd
 }
 
 # Prepare extra headers, libs and drivers for {arm,aarch64}-linux-gnu*
