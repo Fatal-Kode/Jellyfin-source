@@ -11,5 +11,7 @@ runtime and driver libraries.
 
 `Dockerfile.custom` builds the server assemblies and layers them on a compatible
 Jellyfin 12.4 base image. For the full custom build, pass a base containing the
-patched FFmpeg package `8.1.3-2-trixie+truehd1` as `BASE_IMAGE`. The container
-publishing workflow is in Fatal-Kode/Jellyfin, which owns the Unraid image tags.
+patched FFmpeg package `8.1.3-2-trixie+truehd1` as `BASE_IMAGE`. The publishing workflow uses the matching
+`ghcr.io/fatal-kode/jellyfin-source:12.4-truehd-base` image and publishes the verified
+server build under `ghcr.io/fatal-kode/jellyfin-source:latest`. Use that repository
+in the Unraid Docker template.
