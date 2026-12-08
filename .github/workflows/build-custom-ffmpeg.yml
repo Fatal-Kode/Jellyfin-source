@@ -5,7 +5,6 @@ on:
   push:
     branches: [custom/v12.4]
     paths:
-      - .github/workflows/build-custom-ffmpeg.yml
       - patches/jellyfin-ffmpeg-truehd-seek.patch
 
 permissions:
@@ -116,8 +115,8 @@ jobs:
           GHCR_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          repo="ghcr.io/${GITHUB_REPOSITORY,,}"
-          base="$repo:12.4-truehd-base"
+          repo=ghcr.io/fatal-kode/jellyfin
+          base="$repo:test-truehd-seek"
           image="$repo:12.4-${GITHUB_SHA:0:12}"
           printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           shopt -s nullglob
@@ -147,5 +146,5 @@ jobs:
           fi
           docker push "$base"
           docker push "$image"
-          docker tag "$image" "$repo:latest"
-          docker push "$repo:latest"
+          docker tag "$image" "$repo:test-source-fork"
+          docker push "$repo:test-source-fork"
