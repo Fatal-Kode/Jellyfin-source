@@ -33,8 +33,8 @@ jobs:
           GHCR_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          repo="ghcr.io/${GITHUB_REPOSITORY,,}"
-          base="$repo:12.4-truehd-base"
+          repo=ghcr.io/fatal-kode/jellyfin
+          base="$repo@sha256:ee7678108879d05c5a721a01b6c27be2d9a3ec7d35de880b79aa44c0166d1b29"
           image="$repo:12.4-${GITHUB_SHA:0:12}"
           printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           docker pull --platform linux/amd64 "$base"
@@ -55,5 +55,5 @@ jobs:
             exit 1
           fi
           docker push "$image"
-          docker tag "$image" "$repo:latest"
-          docker push "$repo:latest"
+          docker tag "$image" "$repo:test-source-fork"
+          docker push "$repo:test-source-fork"
