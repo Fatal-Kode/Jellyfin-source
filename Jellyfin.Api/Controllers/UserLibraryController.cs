@@ -434,10 +434,7 @@ public class UserLibraryController : BaseJellyfinApiController
             return NotFound();
         }
 
-        var dtoOptions = new DtoOptions();
-
-        return Ok(item.GetExtras([ExtraType.Trailer], user)
-            .Select(i => _dtoService.GetBaseItemDto(i, dtoOptions, user, item)));
+        return Ok(Enumerable.Empty<BaseItemDto>());
     }
 
     /// <summary>

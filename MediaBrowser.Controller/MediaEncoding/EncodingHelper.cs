@@ -3715,13 +3715,13 @@ namespace MediaBrowser.Controller.MediaEncoding
             {
                 return string.Format(
                     CultureInfo.InvariantCulture,
-                    "deinterlace_vaapi=rate={0}",
+                    "deinterlace_vaapi=mode=bob:rate={0}",
                     doubleRateDeint ? "field" : "frame");
             }
 
             if (hwDeintSuffix.Contains("qsv", StringComparison.OrdinalIgnoreCase))
             {
-                return "deinterlace_qsv=mode=2";
+                return doubleRateDeint ? "vpp_qsv=deinterlace=bob:rate=field" : "vpp_qsv=deinterlace=bob:rate=frame";
             }
 
             if (hwDeintSuffix.Contains("videotoolbox", StringComparison.OrdinalIgnoreCase))

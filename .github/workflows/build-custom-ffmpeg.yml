@@ -1,0 +1,90 @@
+name: Build patched Jellyfin FFmpeg package
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Prepare FFmpeg source and build space
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/share/boost /usr/share/swift /usr/lib/jvm
+          sudo apt-get update
+          sudo apt-get install -y make mmv
+          sudo apt-get clean
+          df -h /
+          git clone --depth 1 --branch v8.1.3-2 https://github.com/jellyfin/jellyfin-ffmpeg.git ffmpeg-source
+          git -C ffmpeg-source apply --check "$PWD/patches/jellyfin-ffmpeg-truehd-seek.patch"
+          git -C ffmpeg-source apply "$PWD/patches/jellyfin-ffmpeg-truehd-seek.patch"
+          # These are runtime components already shipped in the matching stock package.
+          python3 - <<'PY'
+          from pathlib import Path
+          path = Path("ffmpeg-source/docker-build.sh")
+          source = path.read_text()
+          start = source.index("    # VPL-GPU-RT (RT only)")
+          end = source.index("\n}\n\n# Prepare extra headers", start)
+          path.write_text(source[:start] + source[end:])
+          PY
+          bash -n ffmpeg-source/docker-build.sh
+      - name: Build patched amd64 FFmpeg
+        run: |
+          mkdir compiled
+          cd ffmpeg-source
+          ./build trixie amd64 "$GITHUB_WORKSPACE/compiled"
+      - name: Add the patched muxer to the matching official package
+        run: |
+          version=8.1.3-2
+          curl -fsSL --retry 3 "https://github.com/jellyfin/jellyfin-ffmpeg/releases/download/v$version/jellyfin-ffmpeg8_${version}-trixie_amd64.deb" -o stock.deb
+          shopt -s nullglob
+          packages=(compiled/jellyfin-ffmpeg8_*_amd64.deb)
+          test "${#packages[@]}" = 1
+          case "$(dpkg-deb -f "${packages[0]}" Version)" in
+            "$version"|"$version-trixie") ;;
+            *) exit 1 ;;
+          esac
+          stock_version=$(dpkg-deb -f stock.deb Version)
+          test "$stock_version" = "$version-trixie"
+          dpkg-deb -x "${packages[0]}" compiled-root
+          dpkg-deb -R stock.deb package-root
+          lib=usr/lib/jellyfin-ffmpeg/lib/libavformat.so.62
+          test -f "compiled-root/$lib"
+          test -f "package-root/$lib"
+          for root in compiled-root package-root; do
+            objdump -p "$root/$lib" | awk '$1 == "NEEDED" || $1 == "SONAME"' | sort > "$root.abi"
+            nm -D --defined-only "$root/$lib" | awk '{print $NF}' | sort -u > "$root.symbols"
+          done
+          diff -u package-root.abi compiled-root.abi
+          diff -u package-root.symbols compiled-root.symbols
+          cp "compiled-root/$lib" "package-root/$lib"
+          sed -i "s/^Version: .*$/Version: $stock_version+truehd1/" package-root/DEBIAN/control
+          (cd package-root && md5sum "$lib") > patched-checksum
+          sed -i "\|  $lib\$|d" package-root/DEBIAN/md5sums
+          cat patched-checksum >> package-root/DEBIAN/md5sums
+          mkdir dist
+          dpkg-deb --root-owner-group -Zxz -z3 -b package-root "dist/jellyfin-ffmpeg8_${version}+truehd1-trixie_amd64.deb"
+      - name: Verify the full package in Debian
+        run: |
+          docker run --rm -v "$PWD:/work:ro" debian:trixie sh -ec '
+            apt-get update -qq
+            apt-get install -y --no-install-recommends /work/dist/*.deb
+            ffmpeg=/usr/lib/jellyfin-ffmpeg/ffmpeg
+            "$ffmpeg" -version
+            "$ffmpeg" -hide_banner -encoders | grep -w hevc_qsv
+            "$ffmpeg" -hide_banner -filters | grep -w deinterlace_vaapi
+            "$ffmpeg" -hide_banner -filters | grep -w vpp_qsv
+            "$ffmpeg" -hide_banner -filters | grep -w setparams
+          '
+      - uses: actions/upload-artifact@v4
+        with:
+          name: jellyfin-ffmpeg8-truehd-trixie-amd64
+          path: dist/*.deb
+          if-no-files-found: error
+          compression-level: 0

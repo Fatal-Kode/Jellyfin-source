@@ -12,6 +12,7 @@ using Jellyfin.Data.Enums;
 using Jellyfin.Database.Implementations.Entities;
 using Jellyfin.Database.Implementations.Enums;
 using Jellyfin.Extensions;
+using MediaBrowser.Common.Configuration;
 using MediaBrowser.Common.Extensions;
 using MediaBrowser.Common.Net;
 using MediaBrowser.Controller;
@@ -338,6 +339,45 @@ public class MediaInfoHelper
                     {
                         mediaSource.TranscodingUrl += "&alwaysBurnInSubtitleWhenTranscoding=true";
                     }
+                }
+            }
+
+            var sourceVideo = mediaSource.VideoStream;
+            if (!mediaSource.RequiresOpening
+                && string.IsNullOrEmpty(mediaSource.LiveStreamId)
+                && sourceVideo is { IsInterlaced: true }
+                && sourceVideo.ReferenceFrameRate is float frameRate
+                && frameRate is > 0 and <= 30)
+            {
+                var directPlay = streamInfo.PlayMethod == PlayMethod.DirectPlay && mediaSource.SupportsDirectPlay;
+                var videoTranscode = streamInfo.PlayMethod == PlayMethod.Transcode
+                    && !mediaSource.SupportsDirectStream
+                    && !string.IsNullOrEmpty(mediaSource.TranscodingUrl)
+                    && enableTranscoding
+                    && user.HasPermission(PermissionKind.EnableVideoPlaybackTranscoding)
+                    && (!allowVideoStreamCopy
+                        || (streamInfo.TranscodeReasons & (TranscodeReason.VideoCodecNotSupported
+                            | TranscodeReason.InterlacedVideoNotSupported
+                            | TranscodeReason.VideoResolutionNotSupported
+                            | TranscodeReason.VideoBitrateNotSupported
+                            | TranscodeReason.ContainerBitrateExceedsLimit)) != 0
+                        || (streamInfo.VideoCodecs.Count > 0
+                            && !streamInfo.VideoCodecs.Contains(sourceVideo.Codec, StringComparer.OrdinalIgnoreCase)));
+                var encodingOptions = _serverConfigurationManager.GetEncodingOptions();
+                var hardwareBob = videoTranscode
+                    && encodingOptions.HardwareAccelerationType is (HardwareAccelerationType.vaapi or HardwareAccelerationType.qsv);
+
+                if (hardwareBob)
+                {
+                    mediaSource.TranscodingUrl += "&deInterlace=true";
+                }
+
+                if (directPlay || hardwareBob)
+                {
+                    // Android TV uses RealFrameRate to choose the HDMI mode.
+                    sourceVideo.RealFrameRate = directPlay || encodingOptions.DeinterlaceDoubleRate ? frameRate * 2 : frameRate;
+                    _logger.LogInformation("Reporting interlaced playback at {FrameRate} Hz for source {MediaSourceId}",
+                        sourceVideo.RealFrameRate, mediaSource.Id);
                 }
             }
 
