@@ -147,3 +147,5 @@ jobs:
           docker push "$image"
           docker tag "$image" "$repo:test-source-fork"
           docker push "$repo:test-source-fork"
+          docker tag "$image" "$repo:latest"
+          docker push "$repo:latest"

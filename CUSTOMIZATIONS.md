@@ -15,4 +15,4 @@ Jellyfin server image and checks the FFmpeg capabilities and server health.
 
 The workflow runs on relevant pushes to `master` and can also be run manually.
 It publishes a commit-specific image and updates
-`ghcr.io/fatal-kode/jellyfin:test-source-fork` after the checks pass.
+`ghcr.io/fatal-kode/jellyfin:latest` and `:test-source-fork` after the checks pass.
