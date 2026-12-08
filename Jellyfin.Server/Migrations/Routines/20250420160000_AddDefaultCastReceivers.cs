@@ -1,6 +1,4 @@
 using System;
-using System.Threading;
-using System.Threading.Tasks;
 using MediaBrowser.Controller.Configuration;
 using MediaBrowser.Model.System;
 
@@ -9,8 +7,10 @@ namespace Jellyfin.Server.Migrations.Routines;
 /// <summary>
 /// Migration to add the default cast receivers to the system config.
 /// </summary>
+#pragma warning disable CS0618 // Type or member is obsolete
 [JellyfinMigration("2025-04-20T16:00:00", nameof(AddDefaultCastReceivers), "34A1A1C4-5572-418E-A2F8-32CDFE2668E8", RunMigrationOnSetup = true)]
-public class AddDefaultCastReceivers : IAsyncMigrationRoutine
+public class AddDefaultCastReceivers : IMigrationRoutine
+#pragma warning restore CS0618 // Type or member is obsolete
 {
     private readonly IServerConfigurationManager _serverConfigurationManager;
 
@@ -24,7 +24,7 @@ public class AddDefaultCastReceivers : IAsyncMigrationRoutine
     }
 
     /// <inheritdoc />
-    public Task PerformAsync(CancellationToken cancellationToken)
+    public void Perform()
     {
         _serverConfigurationManager.Configuration.CastReceiverApplications =
         [
@@ -41,7 +41,5 @@ public class AddDefaultCastReceivers : IAsyncMigrationRoutine
         ];
 
         _serverConfigurationManager.SaveConfiguration();
-
-        return Task.CompletedTask;
     }
 }

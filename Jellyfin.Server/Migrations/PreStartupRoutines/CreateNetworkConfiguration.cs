@@ -1,7 +1,5 @@
 using System;
 using System.IO;
-using System.Threading;
-using System.Threading.Tasks;
 using System.Xml;
 using System.Xml.Serialization;
 using Emby.Server.Implementations;
@@ -10,8 +8,10 @@ using Microsoft.Extensions.Logging;
 namespace Jellyfin.Server.Migrations.PreStartupRoutines;
 
 /// <inheritdoc />
+#pragma warning disable CS0618 // Type or member is obsolete
 [JellyfinMigration("2025-04-20T00:00:00", nameof(CreateNetworkConfiguration), "9B354818-94D5-4B68-AC49-E35CB85F9D84", Stage = Stages.JellyfinMigrationStageTypes.PreInitialisation)]
-public class CreateNetworkConfiguration : IAsyncMigrationRoutine
+public class CreateNetworkConfiguration : IMigrationRoutine
+#pragma warning restore CS0618 // Type or member is obsolete
 {
     private readonly ServerApplicationPaths _applicationPaths;
     private readonly ILogger<CreateNetworkConfiguration> _logger;
@@ -28,13 +28,13 @@ public class CreateNetworkConfiguration : IAsyncMigrationRoutine
     }
 
     /// <inheritdoc />
-    public Task PerformAsync(CancellationToken cancellationToken)
+    public void Perform()
     {
         string path = Path.Combine(_applicationPaths.ConfigurationDirectoryPath, "network.xml");
         if (File.Exists(path))
         {
             _logger.LogDebug("Network configuration file already exists, skipping");
-            return Task.CompletedTask;
+            return;
         }
 
         var serverConfigSerializer = new XmlSerializer(typeof(OldNetworkConfiguration), new XmlRootAttribute("ServerConfiguration"));
@@ -45,8 +45,6 @@ public class CreateNetworkConfiguration : IAsyncMigrationRoutine
         var xmlWriterSettings = new XmlWriterSettings { Indent = true };
         using var xmlWriter = XmlWriter.Create(path, xmlWriterSettings);
         networkConfigSerializer.Serialize(xmlWriter, networkSettings);
-
-        return Task.CompletedTask;
     }
 
 #pragma warning disable

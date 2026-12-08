@@ -1,6 +1,4 @@
 using System;
-using System.Threading;
-using System.Threading.Tasks;
 using MediaBrowser.Controller.Configuration;
 using MediaBrowser.Model.Updates;
 
@@ -9,8 +7,10 @@ namespace Jellyfin.Server.Migrations.Routines;
 /// <summary>
 /// Migration to initialize system configuration with the default plugin repository.
 /// </summary>
+#pragma warning disable CS0618 // Type or member is obsolete
 [JellyfinMigration("2025-04-20T11:00:00", nameof(ReaddDefaultPluginRepository), "5F86E7F6-D966-4C77-849D-7A7B40B68C4E", RunMigrationOnSetup = true)]
-public class ReaddDefaultPluginRepository : IAsyncMigrationRoutine
+public class ReaddDefaultPluginRepository : IMigrationRoutine
+#pragma warning restore CS0618 // Type or member is obsolete
 {
     private readonly IServerConfigurationManager _serverConfigurationManager;
 
@@ -30,7 +30,7 @@ public class ReaddDefaultPluginRepository : IAsyncMigrationRoutine
     }
 
     /// <inheritdoc/>
-    public Task PerformAsync(CancellationToken cancellationToken)
+    public void Perform()
     {
         // Only add if repository list is empty
         if (_serverConfigurationManager.Configuration.PluginRepositories.Length == 0)
@@ -38,7 +38,5 @@ public class ReaddDefaultPluginRepository : IAsyncMigrationRoutine
             _serverConfigurationManager.Configuration.PluginRepositories = new[] { _defaultRepositoryInfo };
             _serverConfigurationManager.SaveConfiguration();
         }
-
-        return Task.CompletedTask;
     }
 }

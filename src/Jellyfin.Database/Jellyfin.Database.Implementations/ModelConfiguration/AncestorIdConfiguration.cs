@@ -13,8 +13,7 @@ public class AncestorIdConfiguration : IEntityTypeConfiguration<AncestorId>
     public void Configure(EntityTypeBuilder<AncestorId> builder)
     {
         builder.HasKey(e => new { e.ItemId, e.ParentItemId });
-        // Covers ItemId so descendant lookups by parent never touch the table.
-        builder.HasIndex(e => new { e.ParentItemId, e.ItemId });
+        builder.HasIndex(e => e.ParentItemId);
         builder.HasOne(e => e.ParentItem).WithMany(e => e.Children).HasForeignKey(f => f.ParentItemId);
         builder.HasOne(e => e.Item).WithMany(e => e.Parents).HasForeignKey(f => f.ItemId);
     }

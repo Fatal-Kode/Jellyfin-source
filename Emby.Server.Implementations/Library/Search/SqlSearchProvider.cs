@@ -136,7 +136,7 @@ public class SqlSearchProvider : IInternalSearchProvider
 
             dbQuery = ApplyTypeFilter(dbQuery, query.IncludeItemTypes, query.ExcludeItemTypes);
             dbQuery = ApplyMediaTypeFilter(dbQuery, query.MediaTypes);
-            dbQuery = ApplyParentFilter(dbContext, dbQuery, query.ParentId);
+            dbQuery = ApplyParentFilter(dbQuery, query.ParentId);
             dbQuery = ApplyUserAccessFilter(dbContext, dbQuery, query);
             dbQuery = ExcludeVersionsOfMatchedPrimaries(dbQuery);
 
@@ -205,7 +205,6 @@ public class SqlSearchProvider : IInternalSearchProvider
     }
 
     private static IQueryable<BaseItemEntity> ApplyParentFilter(
-        JellyfinDbContext context,
         IQueryable<BaseItemEntity> query,
         Guid? parentId)
     {
@@ -215,10 +214,7 @@ public class SqlSearchProvider : IInternalSearchProvider
         }
 
         var pid = parentId.Value;
-        var descendantIds = context.AncestorIds
-            .Where(a => a.ParentItemId == pid)
-            .Select(a => a.ItemId);
-        return query.Where(e => e.ParentId == pid || descendantIds.Contains(e.Id));
+        return query.Where(e => e.ParentId == pid || e.Parents!.Any(p => p.ParentItemId == pid));
     }
 
     private static IQueryable<BaseItemEntity> ExcludeVersionsOfMatchedPrimaries(IQueryable<BaseItemEntity> query)

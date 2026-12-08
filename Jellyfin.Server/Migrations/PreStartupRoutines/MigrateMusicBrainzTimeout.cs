@@ -1,7 +1,5 @@
 using System;
 using System.IO;
-using System.Threading;
-using System.Threading.Tasks;
 using System.Xml;
 using System.Xml.Serialization;
 using Emby.Server.Implementations;
@@ -11,8 +9,10 @@ using Microsoft.Extensions.Logging;
 namespace Jellyfin.Server.Migrations.PreStartupRoutines;
 
 /// <inheritdoc />
+#pragma warning disable CS0618 // Type or member is obsolete
 [JellyfinMigration("2025-04-20T02:00:00", nameof(MigrateMusicBrainzTimeout), "A6DCACF4-C057-4Ef9-80D3-61CEF9DDB4F0", Stage = Stages.JellyfinMigrationStageTypes.PreInitialisation)]
-public class MigrateMusicBrainzTimeout : IAsyncMigrationRoutine
+public class MigrateMusicBrainzTimeout : IMigrationRoutine
+#pragma warning restore CS0618 // Type or member is obsolete
 {
     private readonly ServerApplicationPaths _applicationPaths;
     private readonly ILogger<MigrateMusicBrainzTimeout> _logger;
@@ -29,13 +29,13 @@ public class MigrateMusicBrainzTimeout : IAsyncMigrationRoutine
     }
 
     /// <inheritdoc />
-    public Task PerformAsync(CancellationToken cancellationToken)
+    public void Perform()
     {
         string path = Path.Combine(_applicationPaths.PluginConfigurationsPath, "Jellyfin.Plugin.MusicBrainz.xml");
         if (!File.Exists(path))
         {
             _logger.LogDebug("No MusicBrainz plugin configuration file found, skipping");
-            return Task.CompletedTask;
+            return;
         }
 
         var oldPluginConfiguration = ReadOld(path);
@@ -51,8 +51,6 @@ public class MigrateMusicBrainzTimeout : IAsyncMigrationRoutine
             newPluginConfiguration.RateLimit = newRateLimit < 1.0 ? 1.0 : newRateLimit;
             WriteNew(path, newPluginConfiguration);
         }
-
-        return Task.CompletedTask;
     }
 
     private OldMusicBrainzConfiguration? ReadOld(string path)

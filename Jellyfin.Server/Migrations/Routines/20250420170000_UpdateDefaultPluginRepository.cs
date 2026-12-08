@@ -1,6 +1,4 @@
 using System;
-using System.Threading;
-using System.Threading.Tasks;
 using MediaBrowser.Controller.Configuration;
 
 namespace Jellyfin.Server.Migrations.Routines;
@@ -8,8 +6,10 @@ namespace Jellyfin.Server.Migrations.Routines;
 /// <summary>
 /// Migration to update the default Jellyfin plugin repository.
 /// </summary>
+#pragma warning disable CS0618 // Type or member is obsolete
 [JellyfinMigration("2025-04-20T17:00:00", nameof(UpdateDefaultPluginRepository), "852816E0-2712-49A9-9240-C6FC5FCAD1A8", RunMigrationOnSetup = true)]
-public class UpdateDefaultPluginRepository : IAsyncMigrationRoutine
+public class UpdateDefaultPluginRepository : IMigrationRoutine
+#pragma warning restore CS0618 // Type or member is obsolete
 {
     private const string NewRepositoryUrl = "https://repo.jellyfin.org/files/plugin/manifest.json";
     private const string OldRepositoryUrl = "https://repo.jellyfin.org/releases/plugin/manifest-stable.json";
@@ -26,7 +26,7 @@ public class UpdateDefaultPluginRepository : IAsyncMigrationRoutine
     }
 
     /// <inheritdoc />
-    public Task PerformAsync(CancellationToken cancellationToken)
+    public void Perform()
     {
         var updated = false;
         foreach (var repo in _serverConfigurationManager.Configuration.PluginRepositories)
@@ -42,7 +42,5 @@ public class UpdateDefaultPluginRepository : IAsyncMigrationRoutine
         {
             _serverConfigurationManager.SaveConfiguration();
         }
-
-        return Task.CompletedTask;
     }
 }

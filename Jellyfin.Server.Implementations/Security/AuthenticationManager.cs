@@ -23,25 +23,14 @@ namespace Jellyfin.Server.Implementations.Security
         }
 
         /// <inheritdoc />
-        public async Task<AuthenticationInfo> CreateApiKey(string name)
+        public async Task CreateApiKey(string name)
         {
             var dbContext = await _dbProvider.CreateDbContextAsync().ConfigureAwait(false);
             await using (dbContext.ConfigureAwait(false))
             {
-                var apiKey = new ApiKey(name);
-                dbContext.ApiKeys.Add(apiKey);
+                dbContext.ApiKeys.Add(new ApiKey(name));
 
                 await dbContext.SaveChangesAsync().ConfigureAwait(false);
-
-                return new AuthenticationInfo
-                {
-                    AppName = apiKey.Name,
-                    AccessToken = apiKey.AccessToken,
-                    DateCreated = apiKey.DateCreated,
-                    DeviceId = string.Empty,
-                    DeviceName = string.Empty,
-                    AppVersion = string.Empty
-                };
             }
         }
 

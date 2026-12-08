@@ -1431,7 +1431,9 @@ public class DynamicHlsController : BaseJellyfinApiController
             throw new ArgumentException("StartTimeTicks is not allowed.");
         }
 
-        var cancellationToken = HttpContext.RequestAborted;
+        // CTS lifecycle is managed internally.
+        var cancellationTokenSource = new CancellationTokenSource();
+        var cancellationToken = cancellationTokenSource.Token;
 
         var state = await StreamingHelpers.GetStreamingState(
                 streamingRequest,
@@ -1453,136 +1455,91 @@ public class DynamicHlsController : BaseJellyfinApiController
 
         var segmentExtension = EncodingHelper.GetSegmentFileExtension(state.Request.SegmentContainer);
 
-        TranscodingJob? job = null;
-        TranscodingJob? jobToWaitFor = null;
-        CancellationTokenSource? cancellationTokenSource = null;
-        try
+        // Keep segment selection and transcoding replacement under the same playlist lock.
+        // An out-of-order request must not replace a job while another request is using its output.
+        using (await _transcodeManager.LockAsync(playlistPath, cancellationToken).ConfigureAwait(false))
         {
-            while (true)
+            TranscodingJob? job;
+            var startTranscoding = false;
+            if (System.IO.File.Exists(segmentPath))
             {
-                // Readers must be able to acquire the lock while a replacement waits for them to finish.
-                await WaitForActiveTranscodingRequests(jobToWaitFor, cancellationToken).ConfigureAwait(false);
+                job = _transcodeManager.OnTranscodeBeginRequest(playlistPath, TranscodingJobType);
+                _logger.LogDebug("returning {0} [it exists]", segmentPath);
+                return await GetSegmentResult(state, playlistPath, segmentPath, segmentExtension, segmentId, job, cancellationToken).ConfigureAwait(false);
+            }
 
-                // Selection, reader registration and replacement remain atomic per playlist.
-                using (await _transcodeManager.LockAsync(playlistPath, cancellationToken).ConfigureAwait(false))
+            var currentTranscodingIndex = GetCurrentTranscodingIndex(playlistPath, segmentExtension);
+            var segmentGapRequiringTranscodingChange = 24 / state.SegmentLength;
+
+            if (segmentId == -1)
+            {
+                _logger.LogDebug("Starting transcoding because fmp4 init file is being requested");
+                startTranscoding = true;
+                segmentId = 0;
+            }
+            else if (currentTranscodingIndex is null)
+            {
+                _logger.LogDebug("Starting transcoding because currentTranscodingIndex=null");
+                startTranscoding = true;
+            }
+            else if (segmentId < currentTranscodingIndex.Value)
+            {
+                _logger.LogDebug("Starting transcoding because requestedIndex={0} and currentTranscodingIndex={1}", segmentId, currentTranscodingIndex);
+                startTranscoding = true;
+            }
+            else if (segmentId - currentTranscodingIndex.Value > segmentGapRequiringTranscodingChange)
+            {
+                _logger.LogDebug("Starting transcoding because segmentGap is {0} and max allowed gap is {1}. requestedIndex={2}", segmentId - currentTranscodingIndex.Value, segmentGapRequiringTranscodingChange, segmentId);
+                startTranscoding = true;
+            }
+
+            if (startTranscoding)
+            {
+                // If the playlist doesn't already exist, startup ffmpeg
+                try
                 {
-                    var startTranscoding = false;
-                    if (System.IO.File.Exists(segmentPath))
+                    var currentJob = _transcodeManager.GetTranscodingJob(playlistPath, TranscodingJobType);
+                    await WaitForActiveTranscodingRequests(currentJob, cancellationToken).ConfigureAwait(false);
+
+                    await _transcodeManager.KillTranscodingJobs(streamingRequest.DeviceId, streamingRequest.PlaySessionId, p => false)
+                        .ConfigureAwait(false);
+
+                    if (currentTranscodingIndex.HasValue)
                     {
-                        job = _transcodeManager.OnTranscodeBeginRequest(playlistPath, TranscodingJobType);
-                        _logger.LogDebug("returning {0} [it exists]", segmentPath);
-                        break;
+                        await DeleteLastFile(playlistPath, segmentExtension, 0).ConfigureAwait(false);
                     }
 
-                    var currentTranscodingIndex = GetCurrentTranscodingIndex(playlistPath, segmentExtension);
-                    var segmentGapRequiringTranscodingChange = 24 / state.SegmentLength;
+                    streamingRequest.StartTimeTicks = streamingRequest.CurrentRuntimeTicks;
 
-                    if (segmentId == -1)
-                    {
-                        _logger.LogDebug("Starting transcoding because fmp4 init file is being requested");
-                        startTranscoding = true;
-                    }
-                    else if (currentTranscodingIndex is null)
-                    {
-                        _logger.LogDebug("Starting transcoding because currentTranscodingIndex=null");
-                        startTranscoding = true;
-                    }
-                    else if (segmentId < currentTranscodingIndex.Value)
-                    {
-                        _logger.LogDebug("Starting transcoding because requestedIndex={0} and currentTranscodingIndex={1}", segmentId, currentTranscodingIndex);
-                        startTranscoding = true;
-                    }
-                    else if (segmentId - currentTranscodingIndex.Value > segmentGapRequiringTranscodingChange)
-                    {
-                        _logger.LogDebug("Starting transcoding because segmentGap is {0} and max allowed gap is {1}. requestedIndex={2}", segmentId - currentTranscodingIndex.Value, segmentGapRequiringTranscodingChange, segmentId);
-                        startTranscoding = true;
-                    }
+                    state.WaitForPath = segmentPath;
+                    job = await _transcodeManager.StartFfMpeg(
+                        state,
+                        playlistPath,
+                        GetCommandLineArguments(playlistPath, state, false, segmentId),
+                        Request.HttpContext.User.GetUserId(),
+                        TranscodingJobType,
+                        cancellationTokenSource).ConfigureAwait(false);
+                }
+                catch
+                {
+                    state.Dispose();
+                    throw;
+                }
 
-                    if (startTranscoding)
-                    {
-                        jobToWaitFor = _transcodeManager.GetTranscodingJob(playlistPath, TranscodingJobType);
-                        if (jobToWaitFor?.ActiveRequestCount > 0)
-                        {
-                            continue;
-                        }
-
-                        try
-                        {
-                            await _transcodeManager.KillTranscodingJobs(streamingRequest.DeviceId, streamingRequest.PlaySessionId, p => false)
-                                .ConfigureAwait(false);
-
-                            if (currentTranscodingIndex.HasValue)
-                            {
-                                await DeleteLastFile(playlistPath, segmentExtension, 0).ConfigureAwait(false);
-                            }
-
-                            // Preserve the init request's identity until replacement is actually selected.
-                            if (segmentId == -1)
-                            {
-                                segmentId = 0;
-                            }
-
-                            streamingRequest.StartTimeTicks = streamingRequest.CurrentRuntimeTicks;
-                            state.WaitForPath = segmentPath;
-
-                            // The shared FFmpeg job must outlive cancellation of any one HTTP request.
-                            cancellationTokenSource = new CancellationTokenSource();
-                            job = await _transcodeManager.StartFfMpeg(
-                                state,
-                                playlistPath,
-                                GetCommandLineArguments(playlistPath, state, false, segmentId),
-                                Request.HttpContext.User.GetUserId(),
-                                TranscodingJobType,
-                                cancellationTokenSource).ConfigureAwait(false);
-                        }
-                        catch
-                        {
-                            if (cancellationTokenSource is not null)
-                            {
-                                var startedJob = state.TranscodingJob ?? _transcodeManager.GetTranscodingJob(playlistPath, TranscodingJobType);
-                                if (startedJob?.CancellationTokenSource == cancellationTokenSource)
-                                {
-                                    job = startedJob;
-                                }
-                            }
-
-                            state.Dispose();
-                            throw;
-                        }
-                    }
-                    else
-                    {
-                        job = _transcodeManager.OnTranscodeBeginRequest(playlistPath, TranscodingJobType);
-                        if (job?.TranscodingThrottler is not null)
-                        {
-                            await job.TranscodingThrottler.UnpauseTranscoding().ConfigureAwait(false);
-                        }
-                    }
-
-                    _logger.LogDebug("returning {0} [general case]", segmentPath);
-                    job ??= _transcodeManager.OnTranscodeBeginRequest(playlistPath, TranscodingJobType);
-                    break;
+                // await WaitForMinimumSegmentCount(playlistPath, 1, cancellationTokenSource.Token).ConfigureAwait(false);
+            }
+            else
+            {
+                job = _transcodeManager.OnTranscodeBeginRequest(playlistPath, TranscodingJobType);
+                if (job?.TranscodingThrottler is not null)
+                {
+                    await job.TranscodingThrottler.UnpauseTranscoding().ConfigureAwait(false);
                 }
             }
 
+            _logger.LogDebug("returning {0} [general case]", segmentPath);
+            job ??= _transcodeManager.OnTranscodeBeginRequest(playlistPath, TranscodingJobType);
             return await GetSegmentResult(state, playlistPath, segmentPath, segmentExtension, segmentId, job, cancellationToken).ConfigureAwait(false);
-        }
-        catch
-        {
-            // OnCompleted is only registered once a response is ready.
-            if (job is not null)
-            {
-                _transcodeManager.OnTranscodeEndRequest(job);
-            }
-
-            throw;
-        }
-        finally
-        {
-            if (job is null)
-            {
-                cancellationTokenSource?.Dispose();
-            }
         }
     }
 
@@ -1973,7 +1930,6 @@ public class DynamicHlsController : BaseJellyfinApiController
         TranscodingJob? transcodingJob,
         CancellationToken cancellationToken)
     {
-        cancellationToken.ThrowIfCancellationRequested();
         var segmentExists = System.IO.File.Exists(segmentPath);
         if (segmentExists)
         {
@@ -2043,7 +1999,6 @@ public class DynamicHlsController : BaseJellyfinApiController
     private ActionResult GetSegmentResult(StreamState state, string segmentPath, int segmentIndex, TranscodingJob? transcodingJob)
     {
         var segmentEndingPositionTicks = state.Request.CurrentRuntimeTicks + state.Request.ActualSegmentLengthTicks;
-        var result = FileStreamResponseHelpers.GetStaticFileResult(segmentPath, MimeTypes.GetMimeType(segmentPath));
 
         Response.OnCompleted(() =>
         {
@@ -2058,7 +2013,7 @@ public class DynamicHlsController : BaseJellyfinApiController
             return Task.CompletedTask;
         });
 
-        return result;
+        return FileStreamResponseHelpers.GetStaticFileResult(segmentPath, MimeTypes.GetMimeType(segmentPath));
     }
 
     private int? GetCurrentTranscodingIndex(string playlist, string segmentExtension)

@@ -3116,16 +3116,6 @@ namespace MediaBrowser.Controller.MediaEncoding
                 }
 
                 seekParam += string.Format(CultureInfo.InvariantCulture, "-ss {0}", _mediaEncoder.GetTimeParameter(seekTick));
-
-                // Retain audio from the preceding keyframe to match copied video's start time.
-                if (isHlsRemuxing
-                    && state.AudioStream is not null
-                    && !string.IsNullOrEmpty(state.OutputAudioCodec)
-                    && !IsCopyCodec(state.OutputAudioCodec)
-                    && !string.Equals(state.InputContainer, "wtv", StringComparison.OrdinalIgnoreCase))
-                {
-                    seekParam += " -noaccurate_seek";
-                }
             }
 
             return seekParam;
@@ -3725,13 +3715,13 @@ namespace MediaBrowser.Controller.MediaEncoding
             {
                 return string.Format(
                     CultureInfo.InvariantCulture,
-                    "deinterlace_vaapi=rate={0}",
+                    "deinterlace_vaapi=mode=bob:rate={0}",
                     doubleRateDeint ? "field" : "frame");
             }
 
             if (hwDeintSuffix.Contains("qsv", StringComparison.OrdinalIgnoreCase))
             {
-                return "deinterlace_qsv=mode=2";
+                return doubleRateDeint ? "vpp_qsv=deinterlace=bob:rate=field" : "vpp_qsv=deinterlace=bob:rate=frame";
             }
 
             if (hwDeintSuffix.Contains("videotoolbox", StringComparison.OrdinalIgnoreCase))

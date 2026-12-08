@@ -3,8 +3,6 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
-using System.Threading;
-using System.Threading.Tasks;
 using Jellyfin.Database.Implementations;
 using Jellyfin.Database.Implementations.Entities;
 using Jellyfin.Extensions;
@@ -51,15 +49,8 @@ internal class MigrateLinkedChildren : IDatabaseMigrationRoutine
         _appPaths = appPaths;
     }
 
-    /// <inheritdoc />
-    public Task PerformAsync(CancellationToken cancellationToken)
-    {
-        // This routine predates the async interface and has not been ported to async database access yet.
-        PerformCore();
-        return Task.CompletedTask;
-    }
-
-    private void PerformCore()
+    /// <inheritdoc/>
+    public void Perform()
     {
         using var context = _dbProvider.CreateDbContext();
 

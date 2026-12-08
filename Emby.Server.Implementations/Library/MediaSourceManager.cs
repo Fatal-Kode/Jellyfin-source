@@ -481,7 +481,13 @@ namespace Emby.Server.Implementations.Library
                 return [];
             }
 
-            return _localizationManager.GetMediaStreamLanguageCodes(language);
+            var culture = _localizationManager.FindLanguageInfo(language);
+            if (culture is not null)
+            {
+                return culture.Name.Contains('-', StringComparison.OrdinalIgnoreCase) ? [culture.Name] : culture.ThreeLetterISOLanguageNames;
+            }
+
+            return [language];
         }
 
         private void SetDefaultSubtitleStreamIndex(MediaSourceInfo source, UserItemData userData, User user, bool allowRememberingSelection)
@@ -964,14 +970,6 @@ namespace Emby.Server.Implementations.Library
         public ILiveStream GetLiveStreamInfoByUniqueId(string uniqueId)
         {
             return _openStreams.Values.FirstOrDefault(stream => string.Equals(uniqueId, stream?.UniqueId, StringComparison.OrdinalIgnoreCase));
-        }
-
-        /// <inheritdoc />
-        public IReadOnlyList<ILiveStream> GetLiveStreams(Guid channelId)
-        {
-            return _openStreams.Values
-                .Where(stream => stream.ChannelId.Equals(channelId))
-                .ToList();
         }
 
         public async Task<MediaSourceInfo> GetLiveStream(string id, CancellationToken cancellationToken)

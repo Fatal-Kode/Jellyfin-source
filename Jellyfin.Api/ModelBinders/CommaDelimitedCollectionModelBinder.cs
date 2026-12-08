@@ -62,26 +62,14 @@ public class CommaDelimitedCollectionModelBinder : IModelBinder
         var convertedCount = 0;
         for (var i = 0; i < values.Count; i++)
         {
-            var value = values[i].Trim();
-            if (elementType.IsEnum)
+            try
             {
-                if (Enum.TryParse(elementType, value, ignoreCase: true, out var parsedValue))
-                {
-                    parsedValues[i] = parsedValue;
-                    convertedCount++;
-                }
+                parsedValues[i] = converter.ConvertFromString(values[i].Trim());
+                convertedCount++;
             }
-            else
+            catch (FormatException e)
             {
-                try
-                {
-                    parsedValues[i] = converter.ConvertFromString(value);
-                    convertedCount++;
-                }
-                catch (FormatException e)
-                {
-                    _logger.LogDebug(e, "Error converting value.");
-                }
+                _logger.LogDebug(e, "Error converting value.");
             }
         }
 

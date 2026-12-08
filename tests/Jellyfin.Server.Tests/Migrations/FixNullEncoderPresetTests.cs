@@ -102,7 +102,7 @@ public sealed class FixNullEncoderPresetTests : IDisposable
             _configurationDirectory);
 
         var migration = new MigrateEncodingOptions(applicationPaths, NullLoggerFactory.Instance);
-        await migration.PerformAsync(TestContext.Current.CancellationToken);
+        migration.Perform();
 
         var serializer = new XmlSerializer(typeof(EncodingOptions));
         using var reader = XmlReader.Create(_encodingConfigurationPath);

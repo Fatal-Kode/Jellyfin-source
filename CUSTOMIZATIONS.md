@@ -1,0 +1,16 @@
+# Fatal-Kode Jellyfin build
+
+The `master` branch starts at upstream Jellyfin `v12.4`. It includes VAAPI
+and QSV BOB deinterlacing, interlaced refresh-rate hints, PCM S16LE copy in
+fMP4 HLS, and the server and web changes for hiding trailers and recommendations.
+
+The TrueHD seek fix targets Jellyfin FFmpeg 8.1.3-2. Its source patch is in
+`patches/jellyfin-ffmpeg-truehd-seek.patch`. The FFmpeg package workflow builds
+the patched Debian Trixie amd64 package with the matching upstream Intel
+runtime and driver libraries.
+
+`Dockerfile.custom` builds the server assemblies and layers them on a compatible
+Jellyfin 12.4 base image. For the full custom build, pass a base containing the
+patched FFmpeg package `8.1.3-2-trixie+truehd1` as `BASE_IMAGE`. The publishing workflows use the existing private container package at
+`ghcr.io/fatal-kode/jellyfin`. The tested FFmpeg base is tagged `test-truehd-seek`.
+The image built from this branch is tagged `test-source-fork` in the same package.

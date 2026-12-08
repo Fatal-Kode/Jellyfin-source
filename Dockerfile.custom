@@ -1,0 +1,20 @@
+ARG BASE_IMAGE=jellyfin/jellyfin:12.4
+FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+WORKDIR /src
+COPY . .
+RUN dotnet build Jellyfin.Api/Jellyfin.Api.csproj --configuration Release --output /build-api \
+    && dotnet build Emby.Server.Implementations/Emby.Server.Implementations.csproj --configuration Release --output /build-server
+
+FROM ${BASE_IMAGE}
+COPY --from=build /build-api/Jellyfin.Api.dll /jellyfin/Jellyfin.Api.dll
+COPY --from=build /build-api/MediaBrowser.Controller.dll /jellyfin/MediaBrowser.Controller.dll
+COPY --from=build /build-api/MediaBrowser.Model.dll /jellyfin/MediaBrowser.Model.dll
+COPY --from=build /build-server/Emby.Server.Implementations.dll /jellyfin/Emby.Server.Implementations.dll
+
+RUN set -eu; \
+    web_dir="${JELLYFIN_WEB_DIR:-/jellyfin/jellyfin-web}"; \
+    grep -q '</head>' "$web_dir/index.html"; \
+    printf '%s\n' '.moreFromArtistSection { display: none !important; }' > "$web_dir/hide-artist-recommendations.css"; \
+    if ! grep -q 'href="./hide-artist-recommendations.css"' "$web_dir/index.html"; then \
+        sed -i 's|</head>|<link rel="stylesheet" href="./hide-artist-recommendations.css"></head>|' "$web_dir/index.html"; \
+    fi

@@ -1,0 +1,59 @@
+name: Publish Jellyfin-source image
+
+on:
+  push:
+    branches: [master]
+    paths:
+      - .github/workflows/publish-custom-image.yml
+      - Dockerfile.custom
+      - Jellyfin.Api/**
+      - MediaBrowser.Controller/**
+      - MediaBrowser.Model/**
+      - Emby.Server.Implementations/**
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: jellyfin-source-image
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build, verify and publish the source-fork image
+        shell: bash
+        env:
+          GHCR_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          repo=ghcr.io/fatal-kode/jellyfin
+          base="$repo@sha256:ee7678108879d05c5a721a01b6c27be2d9a3ec7d35de880b79aa44c0166d1b29"
+          image="$repo:12.4-${GITHUB_SHA:0:12}"
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker pull --platform linux/amd64 "$base"
+          base=$(docker image inspect --format '{{index .RepoDigests 0}}' "$base")
+          docker build --platform linux/amd64 --build-arg "BASE_IMAGE=$base" \
+            --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+            -f Dockerfile.custom -t "$image" .
+          test "$(docker run --rm --entrypoint dpkg-query "$image" -W '-f=${Version}' jellyfin-ffmpeg8)" = '8.1.3-2-trixie+truehd1'
+          ffmpeg=/usr/lib/jellyfin-ffmpeg/ffmpeg
+          docker run --rm --entrypoint "$ffmpeg" "$image" -hide_banner -encoders | grep -w hevc_qsv
+          docker run --rm --entrypoint "$ffmpeg" "$image" -hide_banner -filters | grep -w deinterlace_vaapi
+          docker run -d --name jellyfin-source-smoke -p 127.0.0.1::8096 "$image"
+          trap 'docker rm -f jellyfin-source-smoke >/dev/null' EXIT
+          endpoint=$(docker port jellyfin-source-smoke 8096/tcp)
+          if ! curl --retry 20 --retry-all-errors --retry-delay 2 --max-time 5 -fsS "http://$endpoint/health"; then
+            docker logs jellyfin-source-smoke
+            exit 1
+          fi
+          docker push "$image"
+          docker tag "$image" "$repo:test-source-fork"
+          docker push "$repo:test-source-fork"

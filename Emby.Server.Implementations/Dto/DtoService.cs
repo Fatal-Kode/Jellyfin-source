@@ -1216,7 +1216,7 @@ namespace Emby.Server.Implementations.Dto
 
             if (options.ContainsField(ItemFields.RemoteTrailers))
             {
-                dto.RemoteTrailers = item.RemoteTrailers;
+                dto.RemoteTrailers = [];
             }
 
             dto.Name = item.Name;
@@ -1504,14 +1504,7 @@ namespace Emby.Server.Implementations.Dto
 
             if (options.ContainsField(ItemFields.LocalTrailerCount))
             {
-                if (item is IHasTrailers hasTrailers)
-                {
-                    dto.LocalTrailerCount = hasTrailers.LocalTrailers.Count;
-                }
-                else
-                {
-                    dto.LocalTrailerCount = (allExtras ?? item.GetExtras()).Count(i => i.ExtraType == ExtraType.Trailer);
-                }
+                dto.LocalTrailerCount = 0;
             }
 
             // Add EpisodeInfo

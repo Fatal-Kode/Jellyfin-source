@@ -82,8 +82,7 @@ public class FilterController : BaseJellyfinApiController
             IncludeItemTypes = includeItemTypes,
             Recursive = true,
             EnableTotalRecordCount = false,
-            // Let LibraryManager scope virtual roots to the user's accessible libraries.
-            AncestorIds = folder is UserRootFolder or AggregateFolder ? [] : [folder.Id],
+            AncestorIds = [folder.Id],
             DtoOptions = new DtoOptions
             {
                 Fields = [],
@@ -161,7 +160,8 @@ public class FilterController : BaseJellyfinApiController
 
         var streamLanguageQuery = new InternalItemsQuery(user)
         {
-            // Include alternate versions that may have additional languages.
+            // It's possible that different langauges are only available on alternative versions.
+            // To fetch them all, owned items are included.
             IncludeOwnedItems = true,
             IncludeItemTypes = includeItemTypes,
             DtoOptions = new DtoOptions
@@ -178,7 +178,7 @@ public class FilterController : BaseJellyfinApiController
             IsSeries = isSeries
         };
 
-        var itemQuery = new InternalItemsQuery(user)
+        var tagQuery = new InternalItemsQuery(user)
         {
             IncludeItemTypes = includeItemTypes,
             DtoOptions = new DtoOptions
@@ -197,23 +197,22 @@ public class FilterController : BaseJellyfinApiController
 
         if ((recursive ?? true) || parentItem is UserView || parentItem is ICollectionFolder)
         {
-            // Let LibraryManager scope virtual roots to the user's accessible libraries.
-            Guid[] ancestorIds = parentItem is null or UserRootFolder or AggregateFolder ? [] : [parentItem.Id];
+            var ancestorIds = parentItem is null ? Array.Empty<Guid>() : new[] { parentItem.Id };
             genreQuery.AncestorIds = ancestorIds;
             streamLanguageQuery.AncestorIds = ancestorIds;
-            itemQuery.AncestorIds = ancestorIds;
+            tagQuery.AncestorIds = ancestorIds;
         }
         else
         {
             genreQuery.Parent = parentItem;
             streamLanguageQuery.Parent = parentItem;
-            itemQuery.Parent = parentItem;
+            tagQuery.Parent = parentItem;
         }
 
         if ((includeItemTypes.Contains(BaseItemKind.Series) || includeItemTypes.Contains(BaseItemKind.Season))
             && !includeItemTypes.Contains(BaseItemKind.Episode))
         {
-            // Series and season languages come from their episodes.
+            // streams are joined on epsiodes not shows or seasons
             streamLanguageQuery.IncludeItemTypes = [.. includeItemTypes, BaseItemKind.Episode];
         }
 
@@ -238,9 +237,7 @@ public class FilterController : BaseJellyfinApiController
             }).ToArray();
         }
 
-        filters.Tags = _libraryManager.GetTagNames(itemQuery);
-        filters.Years = _libraryManager.GetYears(itemQuery);
-        filters.OfficialRatings = _libraryManager.GetOfficialRatings(itemQuery);
+        filters.Tags = _libraryManager.GetTagNames(tagQuery);
 
         if (includeItemTypes.Contains(BaseItemKind.Movie)
             || includeItemTypes.Contains(BaseItemKind.Series)

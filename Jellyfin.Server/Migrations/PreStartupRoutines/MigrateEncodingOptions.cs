@@ -1,7 +1,5 @@
 using System;
 using System.IO;
-using System.Threading;
-using System.Threading.Tasks;
 using System.Xml;
 using System.Xml.Serialization;
 using Emby.Server.Implementations;
@@ -12,8 +10,10 @@ using Microsoft.Extensions.Logging;
 namespace Jellyfin.Server.Migrations.PreStartupRoutines;
 
 /// <inheritdoc />
+#pragma warning disable CS0618 // Type or member is obsolete
 [JellyfinMigration("2025-04-20T03:00:00", nameof(MigrateEncodingOptions), "A8E61960-7726-4450-8F3D-82C12DAABBCB", Stage = Stages.JellyfinMigrationStageTypes.PreInitialisation)]
-public class MigrateEncodingOptions : IAsyncMigrationRoutine
+public class MigrateEncodingOptions : IMigrationRoutine
+#pragma warning restore CS0618 // Type or member is obsolete
 {
     private readonly ServerApplicationPaths _applicationPaths;
     private readonly ILogger<MigrateEncodingOptions> _logger;
@@ -30,7 +30,7 @@ public class MigrateEncodingOptions : IAsyncMigrationRoutine
     }
 
     /// <inheritdoc />
-    public Task PerformAsync(CancellationToken cancellationToken)
+    public void Perform()
     {
         string path = Path.Combine(_applicationPaths.ConfigurationDirectoryPath, "encoding.xml");
         var oldSerializer = new XmlSerializer(typeof(OldEncodingOptions), new XmlRootAttribute("EncodingOptions"));
@@ -52,7 +52,7 @@ public class MigrateEncodingOptions : IAsyncMigrationRoutine
 
         if (oldConfig is null)
         {
-            return Task.CompletedTask;
+            return;
         }
 
         var hardwareAccelerationType = HardwareAccelerationType.none;
@@ -143,8 +143,6 @@ public class MigrateEncodingOptions : IAsyncMigrationRoutine
         var xmlWriterSettings = new XmlWriterSettings { Indent = true };
         using var xmlWriter = XmlWriter.Create(path, xmlWriterSettings);
         newSerializer.Serialize(xmlWriter, encodingOptions);
-
-        return Task.CompletedTask;
     }
 
 #pragma warning disable

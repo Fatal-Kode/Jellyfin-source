@@ -17,8 +17,6 @@ using MediaBrowser.Model.Providers;
 using TMDbLib.Objects.Find;
 using TMDbLib.Objects.General;
 using TMDbLib.Objects.Search;
-using ReleaseDatesContainer = TMDbLib.Objects.Movies.ReleaseDatesContainer;
-using ReleaseDateType = TMDbLib.Objects.Movies.ReleaseDateType;
 
 namespace MediaBrowser.Providers.Plugins.Tmdb.Movies
 {
@@ -225,20 +223,22 @@ namespace MediaBrowser.Providers.Plugins.Tmdb.Movies
 
             movie.CommunityRating = Convert.ToSingle(movieResult.VoteAverage);
 
-            if (movieResult.ReleaseDates?.Results is not null)
+            if (movieResult.Releases?.Countries is not null)
             {
-                var ourCertification = GetCertification(movieResult.ReleaseDates.Results, info.MetadataCountryCode);
+                var releases = movieResult.Releases.Countries.Where(i => !string.IsNullOrWhiteSpace(i.Certification)).ToList();
 
-                if (ourCertification is not null)
+                var ourRelease = releases.FirstOrDefault(c => string.Equals(c.Iso_3166_1, info.MetadataCountryCode, StringComparison.OrdinalIgnoreCase));
+
+                if (ourRelease?.Certification is not null)
                 {
-                    movie.OfficialRating = TmdbUtils.BuildParentalRating(info.MetadataCountryCode, ourCertification);
+                    movie.OfficialRating = TmdbUtils.BuildParentalRating(info.MetadataCountryCode, ourRelease.Certification);
                 }
                 else
                 {
-                    var usCertification = GetCertification(movieResult.ReleaseDates.Results, "US");
-                    if (usCertification is not null)
+                    var usRelease = releases.FirstOrDefault(c => string.Equals(c.Iso_3166_1, "US", StringComparison.OrdinalIgnoreCase));
+                    if (usRelease?.Certification is not null)
                     {
-                        movie.OfficialRating = usCertification;
+                        movie.OfficialRating = usRelease.Certification;
                     }
                 }
             }
@@ -390,18 +390,6 @@ namespace MediaBrowser.Providers.Plugins.Tmdb.Movies
             }
 
             return metadataResult;
-        }
-
-        private static string? GetCertification(IEnumerable<ReleaseDatesContainer> releases, string? countryCode)
-        {
-            var certified = releases
-                .FirstOrDefault(r => string.Equals(r.Iso_3166_1, countryCode, StringComparison.OrdinalIgnoreCase))?
-                .ReleaseDates?
-                .Where(r => !string.IsNullOrWhiteSpace(r.Certification))
-                .ToArray();
-
-            // A country lists one entry per release type; the theatrical one carries the rating that applies.
-            return (certified?.FirstOrDefault(r => r.Type == ReleaseDateType.Theatrical) ?? certified?.FirstOrDefault())?.Certification;
         }
 
         /// <inheritdoc />

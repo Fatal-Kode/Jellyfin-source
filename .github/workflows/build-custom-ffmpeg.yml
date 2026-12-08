@@ -1,0 +1,146 @@
+name: Build patched Jellyfin FFmpeg package
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Prepare FFmpeg source and build space
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/share/boost /usr/share/swift /usr/lib/jvm
+          sudo apt-get update
+          sudo apt-get install -y make mmv
+          sudo apt-get clean
+          df -h /
+          git clone --depth 1 --branch v8.1.3-2 https://github.com/jellyfin/jellyfin-ffmpeg.git ffmpeg-source
+          git -C ffmpeg-source apply --check "$PWD/patches/jellyfin-ffmpeg-truehd-seek.patch"
+          git -C ffmpeg-source apply "$PWD/patches/jellyfin-ffmpeg-truehd-seek.patch"
+          # These are runtime components already shipped in the matching stock package.
+          python3 - <<'PY'
+          from pathlib import Path
+          path = Path("ffmpeg-source/docker-build.sh")
+          source = path.read_text()
+          start = source.index("    # VPL-GPU-RT (RT only)")
+          end = source.index("\n}\n\n# Prepare extra headers", start)
+          path.write_text(source[:start] + source[end:])
+          PY
+          bash -n ffmpeg-source/docker-build.sh
+      - name: Build patched amd64 FFmpeg
+        run: |
+          mkdir compiled
+          cd ffmpeg-source
+          ./build trixie amd64 "$GITHUB_WORKSPACE/compiled"
+      - name: Add the patched muxer to the matching official package
+        run: |
+          version=8.1.3-2
+          curl -fsSL --retry 3 "https://github.com/jellyfin/jellyfin-ffmpeg/releases/download/v$version/jellyfin-ffmpeg8_${version}-trixie_amd64.deb" -o stock.deb
+          shopt -s nullglob
+          packages=(compiled/jellyfin-ffmpeg8_*_amd64.deb)
+          test "${#packages[@]}" = 1
+          case "$(dpkg-deb -f "${packages[0]}" Version)" in
+            "$version"|"$version-trixie") ;;
+            *) exit 1 ;;
+          esac
+          stock_version=$(dpkg-deb -f stock.deb Version)
+          test "$stock_version" = "$version-trixie"
+          dpkg-deb -x "${packages[0]}" compiled-root
+          dpkg-deb -R stock.deb package-root
+          lib=usr/lib/jellyfin-ffmpeg/lib/libavformat.so.62
+          test -f "compiled-root/$lib"
+          test -f "package-root/$lib"
+          for root in compiled-root package-root; do
+            objdump -p "$root/$lib" | awk '$1 == "NEEDED" || $1 == "SONAME"' | sort > "$root.abi"
+            nm -D --defined-only "$root/$lib" | awk '{print $NF}' | sort -u > "$root.symbols"
+          done
+          diff -u package-root.abi compiled-root.abi
+          diff -u package-root.symbols compiled-root.symbols
+          cp "compiled-root/$lib" "package-root/$lib"
+          sed -i "s/^Version: .*$/Version: $stock_version+truehd1/" package-root/DEBIAN/control
+          (cd package-root && md5sum "$lib") > patched-checksum
+          sed -i "\|  $lib\$|d" package-root/DEBIAN/md5sums
+          cat patched-checksum >> package-root/DEBIAN/md5sums
+          mkdir dist
+          dpkg-deb --root-owner-group -Zxz -z3 -b package-root "dist/jellyfin-ffmpeg8_${version}+truehd1-trixie_amd64.deb"
+      - name: Verify the full package in Debian
+        run: |
+          docker run --rm -v "$PWD:/work:ro" debian:trixie sh -ec '
+            apt-get update -qq
+            apt-get install -y --no-install-recommends /work/dist/*.deb
+            ffmpeg=/usr/lib/jellyfin-ffmpeg/ffmpeg
+            "$ffmpeg" -version
+            "$ffmpeg" -hide_banner -encoders | grep -w hevc_qsv
+            "$ffmpeg" -hide_banner -filters | grep -w deinterlace_vaapi
+            "$ffmpeg" -hide_banner -filters | grep -w vpp_qsv
+            "$ffmpeg" -hide_banner -filters | grep -w setparams
+          '
+      - uses: actions/upload-artifact@v4
+        with:
+          name: jellyfin-ffmpeg8-truehd-trixie-amd64
+          path: dist/*.deb
+          if-no-files-found: error
+          compression-level: 0
+
+  publish:
+    needs: build
+    if: github.repository == 'Fatal-Kode/Jellyfin-source' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: jellyfin-ffmpeg8-truehd-trixie-amd64
+          path: overlay
+      - name: Publish the full Jellyfin-source image and its FFmpeg base
+        shell: bash
+        env:
+          GHCR_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          repo=ghcr.io/fatal-kode/jellyfin
+          base="$repo:test-truehd-seek"
+          image="$repo:12.4-${GITHUB_SHA:0:12}"
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          shopt -s nullglob
+          packages=(overlay/*.deb)
+          test "${#packages[@]}" = 1
+          test "$(dpkg-deb -f "${packages[0]}" Version)" = 8.1.3-2-trixie+truehd1
+          mv "${packages[0]}" overlay/patched.deb
+          cat > overlay/Dockerfile <<'DOCKERFILE'
+          FROM jellyfin/jellyfin:12.4
+          RUN --mount=type=bind,source=patched.deb,target=/tmp/patched.deb dpkg -i /tmp/patched.deb
+          DOCKERFILE
+          docker build --platform linux/amd64 --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" -t "$base" overlay
+          docker build --platform linux/amd64 --build-arg "BASE_IMAGE=$base" \
+            --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+            -f Dockerfile.custom -t "$image" .
+          test "$(docker run --rm --entrypoint dpkg-query "$image" -W '-f=${Version}' jellyfin-ffmpeg8)" = '8.1.3-2-trixie+truehd1'
+          ffmpeg=/usr/lib/jellyfin-ffmpeg/ffmpeg
+          docker run --rm --entrypoint "$ffmpeg" "$image" -hide_banner -encoders | grep -w hevc_qsv
+          docker run --rm --entrypoint "$ffmpeg" "$image" -hide_banner -filters | grep -w deinterlace_vaapi
+          docker run -d --name jellyfin-source-smoke -p 127.0.0.1::8096 "$image"
+          trap 'docker rm -f jellyfin-source-smoke >/dev/null' EXIT
+          endpoint=$(docker port jellyfin-source-smoke 8096/tcp)
+          if ! curl --retry 20 --retry-all-errors --retry-delay 2 --max-time 5 -fsS "http://$endpoint/health"; then
+            docker logs jellyfin-source-smoke
+            exit 1
+          fi
+          docker push "$base"
+          docker push "$image"
+          docker tag "$image" "$repo:test-source-fork"
+          docker push "$repo:test-source-fork"

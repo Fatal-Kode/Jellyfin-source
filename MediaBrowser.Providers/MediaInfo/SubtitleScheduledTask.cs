@@ -185,8 +185,7 @@ namespace MediaBrowser.Providers.MediaInfo
 
             var downloadedLanguages = await new SubtitleDownloader(
                 _logger,
-                _subtitleManager,
-                _localization).DownloadSubtitles(
+                _subtitleManager).DownloadSubtitles(
                     video,
                     mediaStreams,
                     skipIfEmbeddedSubtitlesPresent,

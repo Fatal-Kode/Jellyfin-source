@@ -116,16 +116,6 @@ namespace MediaBrowser.Providers.Plugins.Tmdb
         }
 
         /// <summary>
-        /// Sets a numeric external id reported by TMDb, skipping the zero TMDb sends for "no id".
-        /// </summary>
-        /// <param name="instance">The item.</param>
-        /// <param name="provider">The provider the id belongs to.</param>
-        /// <param name="value">The id.</param>
-        /// <returns><c>true</c> if the id was set; otherwise, <c>false</c>.</returns>
-        public static bool TrySetProviderId(this IHasProviderIds instance, MetadataProvider provider, int? value)
-            => value > 0 && instance.TrySetProviderId(provider, value.Value.ToString(CultureInfo.InvariantCulture));
-
-        /// <summary>
         /// Cleans the name according to TMDb requirements.
         /// </summary>
         /// <param name="name">The name of the entity.</param>
@@ -412,12 +402,6 @@ namespace MediaBrowser.Providers.Plugins.Tmdb
             {
                 preferredLanguage = NormalizeLanguage(preferredLanguage, countryCode);
 
-                // TMDb matches no images for es-419, only for the bare language or a country variant
-                if (preferredLanguage.EndsWith("-419", StringComparison.Ordinal))
-                {
-                    preferredLanguage = preferredLanguage[..^4];
-                }
-
                 languages.Add(preferredLanguage);
             }
 
@@ -506,22 +490,9 @@ namespace MediaBrowser.Providers.Plugins.Tmdb
                 return imageLanguage;
             }
 
-            return string.IsNullOrEmpty(imageRegion) || IsRequestedRegion(imageRegion, requestParts[1])
+            return string.IsNullOrEmpty(imageRegion) || string.Equals(imageRegion, requestParts[1], StringComparison.OrdinalIgnoreCase)
                 ? requestLanguage
                 : imageLanguage + "-" + imageRegion.ToUpperInvariant();
-        }
-
-        private static bool IsRequestedRegion(string imageRegion, string requestRegion)
-        {
-            // TMDb has no Latin American (419) region, it files those images under the individual countries.
-            if (string.Equals(requestRegion, "419", StringComparison.Ordinal))
-            {
-                return !string.Equals(imageRegion, "ES", StringComparison.OrdinalIgnoreCase);
-            }
-
-            // TMDb has no Swiss variants either, NormalizeLanguage requests the bare language instead.
-            return string.Equals(requestRegion, "CH", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(imageRegion, requestRegion, StringComparison.OrdinalIgnoreCase);
         }
 
         /// <summary>

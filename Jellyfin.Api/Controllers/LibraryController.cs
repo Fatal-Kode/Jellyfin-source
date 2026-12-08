@@ -827,7 +827,7 @@ public class LibraryController : BaseJellyfinApiController
             return NotFound();
         }
 
-        if (item is Episode || (item is IItemByName && item is not MusicArtist))
+        if (item is Video or Series or Season or BoxSet or Audio or MusicAlbum or IItemByName)
         {
             return new QueryResult<BaseItemDto>();
         }

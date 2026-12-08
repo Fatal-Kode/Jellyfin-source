@@ -442,20 +442,11 @@ namespace MediaBrowser.Providers.MediaInfo
                 }
             }
 
-            if (useContainerDates)
+            if (useContainerDates && data.PremiereDate is not null)
             {
-                // creation_time is the mux time, so it only stands in where the tags gave no date
-                // and it cannot contradict a year we already know, which in practice is home video.
-                var containerDate = data.PremiereDate;
-                if (containerDate is null
-                    && (video.ProductionYear is null || data.ContainerCreationDate?.ToLocalTime().Year == video.ProductionYear))
+                if (video.PremiereDate is null || replaceData)
                 {
-                    containerDate = data.ContainerCreationDate;
-                }
-
-                if (containerDate is not null && (video.PremiereDate is null || replaceData))
-                {
-                    video.PremiereDate = containerDate;
+                    video.PremiereDate = data.PremiereDate;
                 }
             }
 
@@ -562,8 +553,7 @@ namespace MediaBrowser.Providers.MediaInfo
             {
                 var downloadedLanguages = await new SubtitleDownloader(
                     _logger,
-                    _subtitleManager,
-                    _localization).DownloadSubtitles(
+                    _subtitleManager).DownloadSubtitles(
                         video,
                         currentStreams.Concat(externalSubtitleStreams).ToList(),
                         libraryOptions.SkipSubtitlesIfEmbeddedSubtitlesPresent,
