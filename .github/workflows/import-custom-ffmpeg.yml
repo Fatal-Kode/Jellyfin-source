@@ -22,9 +22,9 @@ jobs:
           test "$(git -C "$upstream" rev-parse 'HEAD^{tree}')" = d60e64187a5634f3b63d4aceaa30f4354bca0617
           git -C "$upstream" apply --index "$PWD/patches/jellyfin-ffmpeg-truehd-seek.patch"
           test "$(git -C "$upstream" write-tree)" = 7b99dcbc0958d677efcb90119bf7edbef756c7bd
-          git -C "$upstream" -c user.name=Import -c user.email=import@example.invalid commit -m "Apply tested TrueHD fix"
-          git fetch --no-tags "$upstream" HEAD
-          git read-tree --prefix=ffmpeg-source/ FETCH_HEAD
+          mkdir ffmpeg-source
+          git -C "$upstream" archive "$(git -C "$upstream" write-tree)" | tar -x -C ffmpeg-source
+          git add -f ffmpeg-source
           test "$(git rev-parse "$(git write-tree):ffmpeg-source")" = 7b99dcbc0958d677efcb90119bf7edbef756c7bd
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
