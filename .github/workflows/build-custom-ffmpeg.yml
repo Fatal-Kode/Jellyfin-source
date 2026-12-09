@@ -30,7 +30,14 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - name: Restore verified FFmpeg package
+        id: ffmpeg-cache
+        uses: actions/cache@v4
+        with:
+          path: dist/*.deb
+          key: ffmpeg-trixie-amd64-${{ hashFiles('ffmpeg-source/**', '.github/workflows/build-custom-ffmpeg.yml') }}
       - name: Prepare FFmpeg source and build space
+        if: steps.ffmpeg-cache.outputs.cache-hit != 'true'
         run: |
           sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/share/boost /usr/share/swift /usr/lib/jvm
           sudo apt-get update
@@ -39,11 +46,13 @@ jobs:
           df -h /
           bash -n ffmpeg-source/docker-build.sh
       - name: Build the bundled amd64 FFmpeg source
+        if: steps.ffmpeg-cache.outputs.cache-hit != 'true'
         run: |
           mkdir compiled
           cd ffmpeg-source
           ./build trixie amd64 "$GITHUB_WORKSPACE/compiled"
       - name: Add the custom muxer to the matching official package
+        if: steps.ffmpeg-cache.outputs.cache-hit != 'true'
         run: |
           version=8.1.3-2
           curl -fsSL --retry 3 "https://github.com/jellyfin/jellyfin-ffmpeg/releases/download/v$version/jellyfin-ffmpeg8_${version}-trixie_amd64.deb" -o stock.deb
@@ -75,6 +84,7 @@ jobs:
           mkdir dist
           dpkg-deb --root-owner-group -Zxz -z3 -b package-root "dist/jellyfin-ffmpeg8_${version}+truehd1-trixie_amd64.deb"
       - name: Verify the full package in Debian
+        if: steps.ffmpeg-cache.outputs.cache-hit != 'true'
         run: |
           docker run --rm -v "$PWD:/work:ro" debian:trixie sh -ec '
             apt-get update -qq
@@ -92,6 +102,7 @@ jobs:
           path: dist/*.deb
           if-no-files-found: error
           compression-level: 0
+          retention-days: 1
 
   publish:
     needs: build
@@ -145,7 +156,5 @@ jobs:
             exit 1
           fi
           docker push "$image"
-          docker tag "$image" "$repo:test-source-fork"
-          docker push "$repo:test-source-fork"
           docker tag "$image" "$repo:latest"
           docker push "$repo:latest"

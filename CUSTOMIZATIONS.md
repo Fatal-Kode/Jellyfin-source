@@ -14,5 +14,6 @@ official package's Intel libraries and drivers. It then builds the customized
 Jellyfin server image and checks the FFmpeg capabilities and server health.
 
 The workflow runs on relevant pushes to `master` and can also be run manually.
-It publishes a commit-specific image and updates
-`ghcr.io/fatal-kode/jellyfin:latest` and `:test-source-fork` after the checks pass.
+It reuses the verified FFmpeg package until the bundled source or workflow
+changes, or the cache expires. It publishes a commit-specific image and
+updates `ghcr.io/fatal-kode/jellyfin:latest` after the checks pass.
