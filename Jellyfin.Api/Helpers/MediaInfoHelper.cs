@@ -376,8 +376,10 @@ public class MediaInfoHelper
                 {
                     // Android TV uses RealFrameRate to choose the HDMI mode.
                     sourceVideo.RealFrameRate = directPlay || encodingOptions.DeinterlaceDoubleRate ? frameRate * 2 : frameRate;
-                    _logger.LogInformation("Reporting interlaced playback at {FrameRate} Hz for source {MediaSourceId}",
-                        sourceVideo.RealFrameRate, mediaSource.Id);
+                    _logger.LogInformation(
+                        "Reporting interlaced playback at {FrameRate} Hz for source {MediaSourceId}",
+                        sourceVideo.RealFrameRate,
+                        mediaSource.Id);
                 }
             }
 
