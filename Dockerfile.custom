@@ -14,7 +14,7 @@ COPY --from=build /build-server/Emby.Server.Implementations.dll /jellyfin/Emby.S
 RUN set -eu; \
     web_dir="${JELLYFIN_WEB_DIR:-/jellyfin/jellyfin-web}"; \
     grep -q '</head>' "$web_dir/index.html"; \
-    printf '%s\n' '.moreFromArtistSection { display: none !important; }' > "$web_dir/hide-artist-recommendations.css"; \
+    printf '%s\n' '.moreFromArtistSection, .moreFromSeasonSection { display: none !important; }' > "$web_dir/hide-artist-recommendations.css"; \
     if ! grep -q 'href="./hide-artist-recommendations.css"' "$web_dir/index.html"; then \
         sed -i 's|</head>|<link rel="stylesheet" href="./hide-artist-recommendations.css"></head>|' "$web_dir/index.html"; \
     fi
